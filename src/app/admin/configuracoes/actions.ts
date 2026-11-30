@@ -197,12 +197,15 @@ export async function salvarMercadoPago(formData: FormData) {
     const rawAccessToken = (formData.get('mp_access_token') as string || '').trim();
     const publicKey = (formData.get('mp_public_key') as string || '').trim();
 
+    // Se o usuário não digitou um novo access token, manter o existente no banco
+    const { data: configAtual } = await supabase.from('configuracoes').select('valor').eq('chave', 'mercadopago_config').maybeSingle();
+    const tokenFinal = rawAccessToken || configAtual?.valor?.access_token || '';
+
     const { error } = await supabase.from('configuracoes').upsert({
       chave: 'mercadopago_config',
       valor: {
-        ...(rawAccessToken ? { access_token: rawAccessToken } : {}),
+        ...(tokenFinal ? { access_token: tokenFinal } : {}),
         public_key: publicKey,
-        gerenciado_via_vercel: !rawAccessToken,
         atualizado_em: new Date().toISOString()
       }
     }, { onConflict: 'chave' });
@@ -214,12 +217,57 @@ export async function salvarMercadoPago(formData: FormData) {
     revalidatePath('/admin/configuracoes');
     return { 
       sucesso: true, 
-      mensagem: rawAccessToken 
-        ? 'Credenciais salvas com sucesso!' 
-        : 'Configurações salvas! O Access Token do Mercado Pago está 100% blindado na Vercel.' 
+      mensagem: tokenFinal 
+        ? 'Credenciais do Mercado Pago salvas com sucesso! O gateway de pagamentos está ativo.' 
+        : 'Configurações salvas!' 
     };
   } catch (err: any) {
     return { sucesso: false, erro: err.message || 'Erro ao salvar Mercado Pago.' };
+  }
+}
+
+export async function testarConexaoMercadoPago() {
+  try {
+    let accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
+    if (!accessToken) {
+      const { data: mpCfg } = await supabase.from('configuracoes').select('valor').eq('chave', 'mercadopago_config').maybeSingle();
+      accessToken = mpCfg?.valor?.access_token?.trim();
+    }
+
+    if (!accessToken) {
+      return {
+        sucesso: false,
+        mensagem: 'Nenhum Access Token encontrado. Insira seu Access Token de Produção (começa com APP_USR-...) e clique em Salvar.'
+      };
+    }
+
+    const res = await fetch('https://api.mercadopago.com/users/me', {
+      headers: {
+        'Authorization': `Bearer ${accessToken}`,
+        'Accept': 'application/json'
+      },
+      cache: 'no-store'
+    });
+
+    if (res.ok) {
+      const data = await res.json();
+      const nomeConta = [data.first_name, data.last_name].filter(Boolean).join(' ') || data.nickname || data.email || 'Conta Comercial';
+      return {
+        sucesso: true,
+        mensagem: `Conexão 100% Operacional! Conta Mercado Pago identificada: ${nomeConta} (ID: ${data.id || 'OK'})`
+      };
+    }
+
+    const errData = await res.json().catch(() => ({}));
+    return {
+      sucesso: false,
+      mensagem: `Mercado Pago rejeitou o token (HTTP ${res.status}): ${errData.message || 'Access Token inválido ou expirado. Verifique no portal do Mercado Pago.'}`
+    };
+  } catch (err: any) {
+    return {
+      sucesso: false,
+      mensagem: `Erro ao testar Mercado Pago: ${err.message || 'Falha de comunicação.'}`
+    };
   }
 }
 

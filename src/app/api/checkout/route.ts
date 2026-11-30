@@ -127,26 +127,21 @@ export async function POST(request: Request) {
       valor: novaListaPedidos
     });
 
-    let accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN;
+    let accessToken = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim();
 
     if (!accessToken) {
       const { data: mpCfg } = await supabase.from('configuracoes').select('valor').eq('chave', 'mercadopago_config').maybeSingle();
       if (mpCfg?.valor?.access_token) {
-        accessToken = mpCfg.valor.access_token;
+        accessToken = String(mpCfg.valor.access_token).trim();
       }
     }
 
-    // Se o token do Mercado Pago não estiver configurado nas variáveis nem no painel, simular checkout
     if (!accessToken) {
-      console.log('[MERCADO PAGO] Access Token não configurado. Simulando Checkout.');
-      const mockCheckoutUrl = 'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=mock-banho-e-tosa-12345';
-      return NextResponse.json({
-        sucesso: true,
-        checkoutUrl: mockCheckoutUrl,
-        modo: 'simulacao',
-        numeroPedido: numeroPedido,
-        mensagem: 'Simulação realizada. Insira o Access Token nas Configurações do Painel para gerar cobranças reais.'
-      });
+      console.error('[MERCADO PAGO] Access Token ausente. Checkout bloqueado.');
+      return NextResponse.json(
+        { erro: 'O Gateway de Pagamento (Mercado Pago) não está configurado. Por favor, adicione o Access Token no Painel Administrativo em Configurações.' },
+        { status: 500 }
+      );
     }
 
     const client = new MercadoPagoConfig({ accessToken });

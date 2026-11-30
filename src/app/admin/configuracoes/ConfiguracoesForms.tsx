@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { salvarSenhaAdmin, salvarResendConfig, salvarCredenciais, testarConexaoBling, salvarMercadoPago, salvarFreteConfig, salvarAnalyticsConfig } from './actions';
+import { salvarSenhaAdmin, salvarResendConfig, salvarCredenciais, testarConexaoBling, salvarMercadoPago, testarConexaoMercadoPago, salvarFreteConfig, salvarAnalyticsConfig } from './actions';
 import { CheckCircle2, AlertCircle, RefreshCw, Eye, EyeOff, KeyRound, Mail, ShieldCheck, BarChart3, Copy, Check, ExternalLink, ShieldAlert, Sparkles, Activity } from 'lucide-react';
 
 interface Props {
@@ -53,6 +53,10 @@ export default function ConfiguracoesForms({ temSenhaConfigurada, resendConfig, 
   const [msgMp, setMsgMp] = useState<{ tipo: 'sucesso' | 'erro'; texto: string } | null>(null);
   const [msgFrete, setMsgFrete] = useState<{ tipo: 'sucesso' | 'erro'; texto: string } | null>(null);
   const [msgAnalytics, setMsgAnalytics] = useState<{ tipo: 'sucesso' | 'erro'; texto: string } | null>(null);
+
+  const [mostrarMpToken, setMostrarMpToken] = useState(false);
+  const [loadingTesteMp, setLoadingTesteMp] = useState(false);
+  const [msgTesteMp, setMsgTesteMp] = useState<{ tipo: 'sucesso' | 'erro'; texto: string } | null>(null);
 
   const [loadingSenha, setLoadingSenha] = useState(false);
   const [loadingResend, setLoadingResend] = useState(false);
@@ -168,6 +172,23 @@ export default function ConfiguracoesForms({ temSenhaConfigurada, resendConfig, 
       setMsgMp({ tipo: 'erro', texto: err.message || 'Erro de comunicação.' });
     } finally {
       setLoadingMp(false);
+    }
+  }
+
+  async function handleTestarMp() {
+    setLoadingTesteMp(true);
+    setMsgTesteMp(null);
+    try {
+      const res = await testarConexaoMercadoPago();
+      if (res?.sucesso) {
+        setMsgTesteMp({ tipo: 'sucesso', texto: res.mensagem });
+      } else {
+        setMsgTesteMp({ tipo: 'erro', texto: res?.mensagem || 'Falha ao testar Mercado Pago.' });
+      }
+    } catch (err: any) {
+      setMsgTesteMp({ tipo: 'erro', texto: err.message || 'Erro de comunicação ao testar Mercado Pago.' });
+    } finally {
+      setLoadingTesteMp(false);
     }
   }
 
@@ -580,12 +601,47 @@ export default function ConfiguracoesForms({ temSenhaConfigurada, resendConfig, 
       {/* INTEGRAÇÃO MERCADO PAGO */}
       <div className="bg-white rounded-xl shadow-sm border border-sky-300 p-8 relative overflow-hidden">
         <div className="absolute top-0 left-0 w-2 h-full bg-sky-500"></div>
-        <h2 className="text-xl font-bold mb-2 text-secondary flex items-center gap-2">
-          💳 Gateway de Pagamento (Mercado Pago)
-        </h2>
+        <div className="flex items-center justify-between flex-wrap gap-2 mb-2">
+          <h2 className="text-xl font-bold text-secondary flex items-center gap-2">
+            💳 Gateway de Pagamento (Mercado Pago)
+          </h2>
+          <div>
+            {mpCreds?.has_token ? (
+              <span className="text-xs font-bold px-3 py-1 rounded-full bg-green-100 text-green-800 border border-green-300 flex items-center gap-1.5">
+                <CheckCircle2 size={14} className="text-green-600" /> Gateway Ativo e Operacional
+              </span>
+            ) : (
+              <span className="text-xs font-bold px-3 py-1 rounded-full bg-red-100 text-red-800 border border-red-300 flex items-center gap-1.5 animate-pulse">
+                <AlertCircle size={14} className="text-red-600" /> Não Configurado (Checkout Travado)
+              </span>
+            )}
+          </div>
+        </div>
+
         <p className="text-sm text-gray-600 mb-6">
           Insira o seu <strong>Access Token de Produção</strong> do Mercado Pago para receber pagamentos via PIX, Cartão de Crédito e Boleto.
         </p>
+
+        {/* FEEDBACK DE TESTE MERCADO PAGO */}
+        {msgTesteMp && (
+          <div className={`p-4 rounded-xl font-bold text-xs flex items-start gap-2.5 mb-4 shadow-sm ${
+            msgTesteMp.tipo === 'sucesso' 
+              ? 'bg-green-50 text-green-900 border border-green-300' 
+              : 'bg-red-50 text-red-900 border border-red-300'
+          }`}>
+            {msgTesteMp.tipo === 'sucesso' ? (
+              <CheckCircle2 size={18} className="shrink-0 mt-0.5 text-green-600" />
+            ) : (
+              <ShieldAlert size={18} className="shrink-0 mt-0.5 text-red-600" />
+            )}
+            <div className="flex-1">
+              <p className="font-extrabold text-sm mb-0.5">
+                {msgTesteMp.tipo === 'sucesso' ? 'Status: Mercado Pago Validado' : 'Diagnóstico do Mercado Pago'}
+              </p>
+              <p className="font-normal leading-relaxed">{msgTesteMp.texto}</p>
+            </div>
+          </div>
+        )}
 
         {msgMp && (
           <div className={`p-3 rounded-xl font-bold text-xs flex items-center gap-2 mb-4 ${
@@ -597,18 +653,37 @@ export default function ConfiguracoesForms({ temSenhaConfigurada, resendConfig, 
         )}
 
         <form onSubmit={handleSalvarMp} className="flex flex-col gap-4">
-          {/* CARD DE SEGURANÇA DO ACCESS TOKEN */}
-          <div className="bg-sky-50/70 border border-sky-200 rounded-xl p-4 flex flex-col gap-2">
-            <div className="flex justify-between items-center flex-wrap gap-2">
-              <span className="text-xs font-bold text-sky-950 flex items-center gap-1.5">
-                <ShieldCheck size={16} className="text-emerald-600" /> Access Token de Produção
-              </span>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 font-extrabold">
-                🔒 Blindado na Vercel
-              </span>
+          <div>
+            <div className="flex justify-between items-center mb-1">
+              <label className="block text-xs font-bold text-gray-700">
+                Access Token de Produção * (Começa com APP_USR-...)
+              </label>
+              {mpCreds?.is_from_env && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-purple-100 text-purple-900 border border-purple-300">
+                  ⚡ Vercel (process.env)
+                </span>
+              )}
             </div>
-            <p className="text-xs text-sky-900 leading-relaxed">
-              O Access Token foi removido da tela e do banco de dados por segurança. O servidor lê diretamente da variável de ambiente <code className="bg-white px-1.5 py-0.5 rounded border border-sky-300 font-mono text-[11px] font-bold text-sky-950">MERCADOPAGO_ACCESS_TOKEN</code> na Vercel.
+            <div className="relative">
+              <input
+                name="mp_access_token"
+                type={mostrarMpToken ? 'text' : 'password'}
+                placeholder={mpCreds?.has_token ? '•••••••••••••••••••••••••••••••••••• (Token já salvo! Digite apenas para alterar)' : 'APP_USR-xxxx-xxxx-xxxx-xxxx'}
+                className="w-full border border-gray-300 rounded-lg p-3 pr-10 text-xs font-mono font-bold focus:ring-2 focus:ring-sky-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setMostrarMpToken(!mostrarMpToken)}
+                className="absolute right-3 top-3 text-gray-400 hover:text-gray-700 cursor-pointer"
+                title={mostrarMpToken ? 'Ocultar Token' : 'Mostrar Token'}
+              >
+                {mostrarMpToken ? <EyeOff size={18} /> : <Eye size={18} />}
+              </button>
+            </div>
+            <p className="text-[11px] text-gray-500 mt-1">
+              {mpCreds?.has_token 
+                ? '✅ Existe um Access Token configurado e operacional. Para atualizar, cole o novo token acima e clique em Salvar.' 
+                : '⚠️ Cole aqui o Access Token de Produção obtido no painel de desenvolvedores do Mercado Pago (Suas Integrações > Credenciais de Produção).'}
             </p>
           </div>
 
@@ -625,14 +700,24 @@ export default function ConfiguracoesForms({ temSenhaConfigurada, resendConfig, 
             />
           </div>
 
-          <div className="pt-2">
+          <div className="flex gap-3 items-center pt-2 flex-wrap">
             <button
               type="submit"
               disabled={loadingMp}
               className="bg-sky-600 text-white px-6 py-3 rounded-lg font-bold text-xs hover:bg-sky-700 transition shadow-md cursor-pointer disabled:opacity-50 flex items-center gap-2"
             >
               {loadingMp ? <RefreshCw size={14} className="animate-spin" /> : null}
-              <span>{loadingMp ? 'Salvando...' : '💾 Salvar Configurações'}</span>
+              <span>{loadingMp ? 'Salvando...' : '💾 Salvar Configurações do Mercado Pago'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleTestarMp}
+              disabled={loadingTesteMp}
+              className="bg-emerald-600 text-white px-5 py-3 rounded-lg font-bold hover:bg-emerald-700 transition disabled:opacity-50 flex items-center gap-2 text-xs cursor-pointer shadow-sm"
+            >
+              {loadingTesteMp ? <RefreshCw size={14} className="animate-spin" /> : <Activity size={14} />}
+              <span>{loadingTesteMp ? 'Testando Conexão...' : '🧪 Testar Conexão com Mercado Pago'}</span>
             </button>
           </div>
         </form>
