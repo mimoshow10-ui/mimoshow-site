@@ -203,26 +203,21 @@ export default async function ProdutoPage({ params }: { params: Promise<{ slug: 
             {produto.nome || 'Produto'}
           </h1>
 
-          {/* Faixa Oficial Black Friday 35% OFF */}
-          <div className="bg-gradient-to-r from-neutral-950 via-red-600 to-neutral-950 text-white p-3 rounded-2xl border-2 border-red-500/50 shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
+          {/* Faixa de Natal */}
+          <div className="bg-gradient-to-r from-red-700 via-green-700 to-red-700 text-white p-3 rounded-2xl border-2 border-yellow-400/60 shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5">
-              <span className="text-2xl animate-pulse">🔥</span>
+              <span className="text-2xl animate-pulse">🎄</span>
               <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-heading font-black text-xs sm:text-sm tracking-wide text-white uppercase">
-                    BLACK FRIDAY MIMO SHOW
-                  </span>
-                  <span className="bg-yellow-400 text-neutral-950 text-[10px] sm:text-xs font-black px-1.5 py-0.5 rounded uppercase font-mono shadow-xs">
-                    35% OFF
-                  </span>
-                </div>
-                <p className="text-[11px] text-amber-200 font-bold leading-tight mt-0.5">
-                  Desconto de 35% direto da fábrica aplicado no produto!
+                <span className="font-heading font-black text-xs sm:text-sm tracking-wide text-white uppercase">
+                  NATAL MIMO SHOW
+                </span>
+                <p className="text-[11px] text-yellow-200 font-bold leading-tight mt-0.5">
+                  O presente perfeito para quem ama pets, direto da fábrica!
                 </p>
               </div>
             </div>
-            <div className="bg-red-500/40 border border-red-400/80 text-yellow-300 font-mono font-black text-[10px] sm:text-xs px-2.5 py-1 rounded-xl whitespace-nowrap self-end sm:self-auto shadow-xs">
-              ⏰ APENAS HOJE!
+            <div className="bg-white/15 border border-yellow-300/70 text-yellow-300 font-black text-[10px] sm:text-xs px-2.5 py-1 rounded-xl whitespace-nowrap self-end sm:self-auto shadow-xs">
+              🎁 Boas Festas!
             </div>
           </div>
 
