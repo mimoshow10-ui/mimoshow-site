@@ -63,15 +63,16 @@ export default function ProductCard({ produto }: ProdutoCardProps) {
 
   return (
     <div className="flex flex-col bg-white rounded-2xl shadow-2xs hover:shadow-md transition-all border border-gray-200 overflow-hidden group">
-      {/* Faixa de Natal */}
+      {/* Faixa de Natal Fofa */}
       <Link href={`/produto/${produto.slug}`} className="block">
-        <div className="bg-gradient-to-r from-red-700 via-green-700 to-red-700 text-white py-1 px-2 text-center flex items-center justify-center gap-1.5 shadow-2xs select-none">
-          <span className="font-heading font-black text-[10px] sm:text-[11px] tracking-wider uppercase text-yellow-300 flex items-center gap-1">
-            <span>🎄</span> NATAL MIMO SHOW
-          </span>
-          <span className="text-[9px] sm:text-[10px] font-black text-white uppercase tracking-wide">
-            • PRESENTEIE COM CARINHO 🎁
-          </span>
+        <div className="bg-gradient-to-r from-red-500 via-rose-500 to-red-500 border-b border-amber-200/80 py-1.5 px-2 text-center text-[13px] sm:text-sm tracking-[0.28em] shadow-2xs select-none flex items-center justify-center gap-1">
+          <span>❄️</span>
+          <span>🎄</span>
+          <span>🎅</span>
+          <span>🎁</span>
+          <span>🦌</span>
+          <span>🎄</span>
+          <span>❄️</span>
         </div>
       </Link>
 
@@ -102,11 +103,7 @@ export default function ProductCard({ produto }: ProdutoCardProps) {
             </span>
           )}
 
-          {temPromo && pctDesconto > 0 && (
-            <span className="absolute top-2.5 right-2.5 bg-red-600 text-white font-black text-[11px] px-2.5 py-0.5 rounded-full shadow-md z-10 animate-pulse">
-              -{pctDesconto}% OFF
-            </span>
-          )}
+          
         </div>
       </Link>
 

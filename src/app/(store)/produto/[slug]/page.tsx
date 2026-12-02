@@ -203,22 +203,15 @@ export default async function ProdutoPage({ params }: { params: Promise<{ slug: 
             {produto.nome || 'Produto'}
           </h1>
 
-          {/* Faixa de Natal */}
-          <div className="bg-gradient-to-r from-red-700 via-green-700 to-red-700 text-white p-3 rounded-2xl border-2 border-yellow-400/60 shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2.5">
-              <span className="text-2xl animate-pulse">🎄</span>
-              <div>
-                <span className="font-heading font-black text-xs sm:text-sm tracking-wide text-white uppercase">
-                  NATAL MIMO SHOW
-                </span>
-                <p className="text-[11px] text-yellow-200 font-bold leading-tight mt-0.5">
-                  O presente perfeito para quem ama pets, direto da fábrica!
-                </p>
-              </div>
-            </div>
-            <div className="bg-white/15 border border-yellow-300/70 text-yellow-300 font-black text-[10px] sm:text-xs px-2.5 py-1 rounded-xl whitespace-nowrap self-end sm:self-auto shadow-xs">
-              🎁 Boas Festas!
-            </div>
+          {/* Faixa de Natal Fofa */}
+          <div className="bg-gradient-to-r from-red-500 via-rose-500 to-red-500 border-2 border-amber-200/80 py-2.5 px-4 rounded-2xl text-center text-lg sm:text-xl shadow-xs select-none flex items-center justify-center gap-3">
+            <span>❄️</span>
+            <span>🎄</span>
+            <span>🎅</span>
+            <span>🎁</span>
+            <span>🦌</span>
+            <span>🎄</span>
+            <span>❄️</span>
           </div>
 
           {/* Preço e Economia por Unidade */}
@@ -228,9 +221,6 @@ export default async function ProdutoPage({ params }: { params: Promise<{ slug: 
                 <>
                   <span className="text-base text-gray-400 line-through">R$ {preco.toFixed(2).replace('.', ',')}</span>
                   <span className="text-3xl md:text-4xl font-black text-primary">R$ {precoPromo.toFixed(2).replace('.', ',')}</span>
-                  <span className="bg-red-600 text-white font-black text-xs px-2 py-0.5 rounded-full shadow-xs uppercase animate-pulse">
-                    -35% OFF
-                  </span>
                 </>
               ) : (
                 <span className="text-3xl md:text-4xl font-black text-primary block">R$ {preco.toFixed(2).replace('.', ',')}</span>
