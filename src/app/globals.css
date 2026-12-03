@@ -68,12 +68,15 @@ h1, h2, h3, h4, h5, h6 {
 #jivo-iframe-container,
 #jivo_container,
 jdiv,
+html body jdiv,
 iframe[src*="jivosite"],
 iframe[id*="jivo"],
 .jivo-widget,
 .js-jivo-bundle,
 [id^="jivo"],
-[class^="jivo"] {
+[class^="jivo"],
+[id*="jivo"],
+[class*="jivo"] {
   display: none !important;
   visibility: hidden !important;
   opacity: 0 !important;
