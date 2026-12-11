@@ -48,12 +48,12 @@ export default async function RootLayout({
                 if (typeof window === 'undefined' || typeof document === 'undefined') return;
                 window.jivo_destroy = function(){};
                 window.jivo_init = function(){};
-                var isJivo = function(v) {
-                  return typeof v === 'string' && /jivosite|jivochat|jivo\\.chat/i.test(v);
+                var isBlocked = function(v) {
+                  return typeof v === 'string' && /jivosite|jivochat|jivo\\.chat|goadopt/i.test(v);
                 };
                 var origSetAttr = Element.prototype.setAttribute;
                 Element.prototype.setAttribute = function(k, v) {
-                  if ((k === 'src' || k === 'href') && isJivo(v)) return;
+                  if ((k === 'src' || k === 'href' || k === 'data-gtmsrc') && isBlocked(v)) return;
                   return origSetAttr.apply(this, arguments);
                 };
                 try {
@@ -61,7 +61,7 @@ export default async function RootLayout({
                   if (desc && desc.set && desc.configurable) {
                     Object.defineProperty(HTMLScriptElement.prototype, 'src', {
                       set: function(v) {
-                        if (isJivo(v)) return;
+                        if (isBlocked(v)) return;
                         return desc.set.call(this, v);
                       },
                       get: desc.get,
@@ -69,27 +69,28 @@ export default async function RootLayout({
                     });
                   }
                 } catch(e) {}
-                var isJivoNode = function(n) {
+                var isBlockedNode = function(n) {
                   if (!n || n.nodeType !== 1) return false;
                   var tag = (n.tagName || '').toUpperCase();
                   var id = String(n.id || '');
                   var cls = String(n.className || '');
                   var src = String(n.getAttribute && n.getAttribute('src') || '');
-                  return tag === 'JDIV' || /jivo/i.test(id) || /jivo/i.test(cls) || isJivo(src);
+                  var gtmSrc = String(n.getAttribute && n.getAttribute('data-gtmsrc') || '');
+                  return tag === 'JDIV' || /jivo|adopt/i.test(id) || /jivo|adopt/i.test(cls) || isBlocked(src) || isBlocked(gtmSrc);
                 };
                 var origAppend = Node.prototype.appendChild;
                 Node.prototype.appendChild = function(n) {
-                  if (isJivoNode(n)) return n;
+                  if (isBlockedNode(n)) return n;
                   return origAppend.apply(this, arguments);
                 };
                 var origInsert = Node.prototype.insertBefore;
                 Node.prototype.insertBefore = function(n, ref) {
-                  if (isJivoNode(n)) return n;
+                  if (isBlockedNode(n)) return n;
                   return origInsert.apply(this, arguments);
                 };
                 if (typeof MutationObserver !== 'undefined') {
                   new MutationObserver(function() {
-                    document.querySelectorAll('jdiv, [id*="jivo"], [class*="jivo"], iframe[src*="jivosite"], script[src*="jivosite"]').forEach(function(el){ el.remove(); });
+                    document.querySelectorAll('jdiv, [id*="jivo"], [class*="jivo"], [id*="adopt"], [class*="adopt"], iframe[src*="jivosite"], script[src*="jivosite"], script[src*="goadopt"], iframe[src*="goadopt"]').forEach(function(el){ el.remove(); });
                   }).observe(document.documentElement, { childList: true, subtree: true });
                 }
               })();

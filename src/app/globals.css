@@ -64,19 +64,22 @@ h1, h2, h3, h4, h5, h6 {
   animation-play-state: paused;
 }
 
-/* Ocultar widget do JivoChat/JivoSite injetado pelo GTM para não sobrepor o WhatsApp */
+/* Ocultar widgets do JivoChat/JivoSite e AdOpt injetados pelo GTM para não sobrepor o WhatsApp */
 #jivo-iframe-container,
 #jivo_container,
 jdiv,
 html body jdiv,
 iframe[src*="jivosite"],
 iframe[id*="jivo"],
+iframe[src*="goadopt"],
 .jivo-widget,
 .js-jivo-bundle,
 [id^="jivo"],
 [class^="jivo"],
 [id*="jivo"],
-[class*="jivo"] {
+[class*="jivo"],
+[id*="adopt"],
+[class*="adopt"] {
   display: none !important;
   visibility: hidden !important;
   opacity: 0 !important;
