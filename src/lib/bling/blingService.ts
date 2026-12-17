@@ -223,7 +223,7 @@ export async function consultarPedidoBlingPorNumeroLoja(
   try {
     if (!numeroLoja) return { existe: false };
 
-    const res = await blingFetch(`https://api.bling.com.br/Api/v3/pedidos/vendas?numeroLoja=${encodeURIComponent(numeroLoja)}`, {
+    const res = await blingFetch(`https://api.bling.com.br/Api/v3/pedidos/vendas?numerosLojas[]=${encodeURIComponent(numeroLoja)}`, {
       headers: {
         'Authorization': `Bearer ${token}`,
         'Accept': 'application/json',
@@ -236,12 +236,16 @@ export async function consultarPedidoBlingPorNumeroLoja(
 
     const data = await res.json().catch(() => ({}));
     if (Array.isArray(data?.data) && data.data.length > 0) {
-      const pedidoExistente = data.data[0];
-      return {
-        existe: true,
-        bling_id: String(pedidoExistente.id),
-        numero: String(pedidoExistente.numero || pedidoExistente.id),
-      };
+      const pedidoExistente = data.data.find(
+        (p: any) => String(p?.numeroLoja || '').trim() === String(numeroLoja).trim()
+      );
+      if (pedidoExistente?.id) {
+        return {
+          existe: true,
+          bling_id: String(pedidoExistente.id),
+          numero: String(pedidoExistente.numero || pedidoExistente.id),
+        };
+      }
     }
 
     return { existe: false };
