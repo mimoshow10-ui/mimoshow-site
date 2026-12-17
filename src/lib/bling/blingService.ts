@@ -136,11 +136,46 @@ export async function renovarTokenBling(): Promise<{ sucesso: boolean; access_to
   }
 }
 
+const BLING_MIN_INTERVAL_MS = 360;
+let lastBlingRequestAt = 0;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /**
- * Obtém um access_token garantidamente válido. Se o token atual retornar 401 ou estiver prestes a expirar, renova.
+ * Executa chamadas à API V3 do Bling respeitando o limite de 3 req/s e retentando automaticamente em HTTP 429.
+ */
+async function blingFetch(url: string, init: RequestInit = {}, maxRetries = 3): Promise<Response> {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const now = Date.now();
+    const elapsed = now - lastBlingRequestAt;
+    if (elapsed < BLING_MIN_INTERVAL_MS) {
+      await sleep(BLING_MIN_INTERVAL_MS - elapsed);
+    }
+    lastBlingRequestAt = Date.now();
+
+    const res = await fetch(url, init);
+    if (res.status !== 429 || attempt === maxRetries) {
+      return res;
+    }
+
+    const retryAfterSec = Number(res.headers.get('Retry-After'));
+    const waitMs = !isNaN(retryAfterSec) && retryAfterSec > 0
+      ? retryAfterSec * 1000
+      : 1000 * (attempt + 1);
+    console.warn(`[BLING API] HTTP 429 (rate limit). Aguardando ${waitMs}ms antes de retentar (${attempt + 1}/${maxRetries})...`);
+    await sleep(waitMs);
+  }
+
+  return fetch(url, init);
+}
+
+/**
+ * Obtém um access_token garantidamente válido. Se o token atual estiver expirado ou prestes a expirar, renova.
  */
 export async function obterTokenBlingValido(forcarRenovacao = false): Promise<string | null> {
-  let tokens = await obterTokensBling();
+  const tokens = await obterTokensBling() as (BlingTokenData & { expires_at?: number }) | null;
 
   if (!tokens?.access_token || forcarRenovacao) {
     const resRenova = await renovarTokenBling();
@@ -150,9 +185,14 @@ export async function obterTokenBlingValido(forcarRenovacao = false): Promise<st
     return null;
   }
 
-  // Testar rapidamente a validade do token com uma chamada leve
+  // Se expires_at ainda tiver margem de 5 minutos, usar diretamente sem gastar chamada extra da cota do Bling
+  if (tokens.expires_at && Date.now() < Number(tokens.expires_at) - 5 * 60 * 1000) {
+    return tokens.access_token;
+  }
+
+  // Testar rapidamente a validade do token quando expires_at está ausente ou próximo do vencimento
   try {
-    const testRes = await fetch('https://api.bling.com.br/Api/v3/pedidos/vendas?limite=1', {
+    const testRes = await blingFetch('https://api.bling.com.br/Api/v3/pedidos/vendas?limite=1', {
       headers: { Authorization: `Bearer ${tokens.access_token}` },
     });
 
@@ -183,7 +223,7 @@ export async function consultarPedidoBlingPorNumeroLoja(
   try {
     if (!numeroLoja) return { existe: false };
 
-    const res = await fetch(`https://api.bling.com.br/Api/v3/pedidos/vendas?numeroLoja=${encodeURIComponent(numeroLoja)}`, {
+    const res = await blingFetch(`https://api.bling.com.br/Api/v3/pedidos/vendas?numeroLoja=${encodeURIComponent(numeroLoja)}`, {
       headers: {
         'Authorization': `Bearer ${token}`,
         'Accept': 'application/json',
@@ -222,7 +262,7 @@ async function obterOuCriarContatoBling(pedido: any, token: string): Promise<num
   // 1. Tentar buscar por documento no Bling
   if (docLimpo) {
     try {
-      const searchRes = await fetch(`https://api.bling.com.br/Api/v3/contatos?numeroDocumento=${docLimpo}`, {
+      const searchRes = await blingFetch(`https://api.bling.com.br/Api/v3/contatos?numeroDocumento=${docLimpo}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const searchData = await searchRes.json().catch(() => ({}));
@@ -257,7 +297,7 @@ async function obterOuCriarContatoBling(pedido: any, token: string): Promise<num
       },
     };
 
-    const createRes = await fetch('https://api.bling.com.br/Api/v3/contatos', {
+    const createRes = await blingFetch('https://api.bling.com.br/Api/v3/contatos', {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${token}`,
@@ -282,7 +322,7 @@ async function obterOuCriarContatoBling(pedido: any, token: string): Promise<num
 
   // 3. Fallback: criar contato genérico com o nome
   try {
-    const resGen = await fetch('https://api.bling.com.br/Api/v3/contatos', {
+    const resGen = await blingFetch('https://api.bling.com.br/Api/v3/contatos', {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${token}`,
@@ -346,6 +386,40 @@ export async function enviarPedidoVendaBling(
     const contatoId = await obterOuCriarContatoBling(pedido, token);
 
     // ── 3. MAPEAR ITENS E RESOLVER IDS DE PRODUTOS NO BLING ──
+    const skusParaBuscar = Array.from(
+      new Set(
+        (pedido.itens || [])
+          .filter((item: any) => !(item.bling_id && !isNaN(Number(item.bling_id))) && item.sku)
+          .map((item: any) => String(item.sku).trim())
+          .filter(Boolean)
+      )
+    ) as string[];
+
+    const skuMap = new Map<string, number>();
+
+    // Buscar em lote usando codigos[] (evita estourar o limite de 3 req/s do Bling)
+    for (let i = 0; i < skusParaBuscar.length; i += 50) {
+      const chunk = skusParaBuscar.slice(i, i + 50);
+      try {
+        const qs = chunk.map((s) => `codigos[]=${encodeURIComponent(s)}`).join('&');
+        const resLote = await blingFetch(`https://api.bling.com.br/Api/v3/produtos?limite=100&${qs}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (resLote.ok) {
+          const loteData = await resLote.json().catch(() => ({}));
+          if (Array.isArray(loteData?.data)) {
+            for (const prod of loteData.data) {
+              if (prod?.codigo && prod?.id) {
+                skuMap.set(String(prod.codigo).trim().toLowerCase(), Number(prod.id));
+              }
+            }
+          }
+        }
+      } catch (e) {
+        console.warn('[BLING ITENS] Erro na busca em lote de SKUs:', e);
+      }
+    }
+
     const itensPayload: any[] = [];
     for (const item of (pedido.itens || [])) {
       let produtoId: number | null = null;
@@ -354,17 +428,25 @@ export async function enviarPedidoVendaBling(
       if (item.bling_id && !isNaN(Number(item.bling_id))) {
         produtoId = Number(item.bling_id);
       } else if (item.sku) {
-        // Tentar buscar por SKU no Bling
-        try {
-          const resProd = await fetch(`https://api.bling.com.br/Api/v3/produtos?codigo=${encodeURIComponent(item.sku)}`, {
-            headers: { Authorization: `Bearer ${token}` },
-          });
-          const prodData = await resProd.json().catch(() => ({}));
-          if (Array.isArray(prodData?.data) && prodData.data.length > 0) {
-            produtoId = Number(prodData.data[0].id);
+        const skuNorm = String(item.sku).trim().toLowerCase();
+        if (skuMap.has(skuNorm)) {
+          produtoId = skuMap.get(skuNorm)!;
+        } else {
+          // Fallback individual respeitando rate limit
+          try {
+            const resProd = await blingFetch(`https://api.bling.com.br/Api/v3/produtos?codigo=${encodeURIComponent(String(item.sku).trim())}`, {
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            if (resProd.ok) {
+              const prodData = await resProd.json().catch(() => ({}));
+              if (Array.isArray(prodData?.data) && prodData.data.length > 0) {
+                produtoId = Number(prodData.data[0].id);
+                skuMap.set(skuNorm, produtoId);
+              }
+            }
+          } catch (e) {
+            console.warn(`[BLING ITENS] Não foi possível buscar SKU ${item.sku} no Bling:`, e);
           }
-        } catch (e) {
-          console.warn(`[BLING ITENS] Não foi possível buscar SKU ${item.sku} no Bling:`, e);
         }
       }
 
@@ -447,7 +529,7 @@ export async function enviarPedidoVendaBling(
     }
 
     // ── 7. DISPARAR POST PARA A API V3 DO BLING ──
-    let resBling = await fetch('https://api.bling.com.br/Api/v3/pedidos/vendas', {
+    let resBling = await blingFetch('https://api.bling.com.br/Api/v3/pedidos/vendas', {
       method: 'POST',
       headers: {
         'Authorization': `Bearer ${token}`,
@@ -463,7 +545,7 @@ export async function enviarPedidoVendaBling(
       const novoToken = await obterTokenBlingValido(true);
       if (novoToken) {
         token = novoToken;
-        resBling = await fetch('https://api.bling.com.br/Api/v3/pedidos/vendas', {
+        resBling = await blingFetch('https://api.bling.com.br/Api/v3/pedidos/vendas', {
           method: 'POST',
           headers: {
             'Authorization': `Bearer ${token}`,

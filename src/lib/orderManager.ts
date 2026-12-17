@@ -56,13 +56,18 @@ export async function aprovarPedidoEGerarEtiqueta(numeroPedido: string, paymentD
     }
 
     // 2. Tentar enviar o pedido para o Melhor Envio (se configurado)
+    let melhorEnvioPatch: Record<string, any> = {};
     try {
       const resultadoMelhorEnvio = await enviarParaMelhorEnvio(pedido);
       if (resultadoMelhorEnvio.sucesso) {
-        pedido.melhor_envio_id = resultadoMelhorEnvio.cartId;
-        pedido.melhor_envio_status = 'CADASTRADO';
+        melhorEnvioPatch = {
+          melhor_envio_id: resultadoMelhorEnvio.cartId,
+          melhor_envio_status: 'CADASTRADO',
+        };
       } else {
-        pedido.melhor_envio_erro = resultadoMelhorEnvio.erro;
+        melhorEnvioPatch = {
+          melhor_envio_erro: resultadoMelhorEnvio.erro,
+        };
       }
     } catch (e: any) {
       console.error(`[MELHOR ENVIO] Erro ao cadastrar etiqueta:`, e);
@@ -91,15 +96,27 @@ export async function aprovarPedidoEGerarEtiqueta(numeroPedido: string, paymentD
       }
     }
 
-    pedidos[index] = pedido;
+    // Recarregar pedidos_db para não sobrescrever bling_status, bling_id, bling_erro e bling_historico gravados por sincronizarPedidoComBling
+    const { data: configAtualizado } = await supabase
+      .from('configuracoes')
+      .select('valor')
+      .eq('chave', 'pedidos_db')
+      .maybeSingle();
 
-    await supabase.from('configuracoes').upsert({
-      chave: 'pedidos_db',
-      valor: pedidos
-    }, { onConflict: 'chave' });
+    const pedidosAtuais: any[] = Array.isArray(configAtualizado?.valor) ? configAtualizado.valor : pedidos;
+    const indexAtual = pedidosAtuais.findIndex((p) => String(p.numero_pedido || p.id).replace(/\D/g, '') === String(numeroPedido).replace(/\D/g, ''));
+    const pedidoFinal = indexAtual >= 0 ? { ...pedidosAtuais[indexAtual], ...melhorEnvioPatch } : { ...pedido, ...melhorEnvioPatch };
+
+    if (indexAtual >= 0) {
+      pedidosAtuais[indexAtual] = pedidoFinal;
+      await supabase.from('configuracoes').upsert({
+        chave: 'pedidos_db',
+        valor: pedidosAtuais
+      }, { onConflict: 'chave' });
+    }
 
     console.log(`[ORDER MANAGER] Pedido #${numeroPedido} aprovado e processado com sucesso!`);
-    return { sucesso: true, pedido };
+    return { sucesso: true, pedido: pedidoFinal };
   } catch (err: any) {
     console.error(`[ORDER MANAGER] Erro ao aprovar pedido #${numeroPedido}:`, err);
     return { sucesso: false, erro: err.message };
